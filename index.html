@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tiles of the Weeks</title>
+<meta name="claude:search" content="A daily American mahjong trainer for a phone. Five drills a day at the difficulty the player picks: passing in the Charleston, choosing a discard, reading an opponent's exposures, a timed hand-matching round and rulings. Includes unlimited practice, a progress page and an original practice card that pops up during any drill. Blue seaside look with a pink spoonbill, a low sun and ivory tiles. Similar to a daily puzzle app or a mah jongg practice game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8fc8f5">
+<meta name="apple-mobile-web-app-title" content="Tiles">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <button class="brand" id="brand" aria-label="Tiles of the Weeks, home">Tiles of the Weeks</button>
+  <button class="icon-btn" id="optBtn" aria-label="Options"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+</header>
+<main id="view"><p class="loading">Building the walls…</p></main>
+<button id="cardBtn" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Card</button>
+<dialog id="sheet" aria-label="The practice card"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
