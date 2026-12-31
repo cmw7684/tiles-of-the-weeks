@@ -2,8 +2,8 @@
 import { store, today, addDays, oldLevel, WIND, prettyDate, rng, esc, $, toast, confetti, fmtTime } from './util.js';
 import { IX, tileAt, counts } from './tiles.js';
 import { rank, near, liveFrom } from './engine.js';
-import { LINES as ALL, lineHtml, cardYear, YEAR } from './card.js';
-const LINES = ALL.filter(l => !l.off);
+import { LINES, lineHtml, cardYear, YEAR, card } from './card.js';
+import { startCard, unlock, choose, forget, hasCard } from './mycard.js';
 import { DRILLS, maxOf, headed } from './drills.js';
 
 const view = $('#view');
@@ -57,14 +57,16 @@ function home() {
   view.innerHTML = `<section class="hero"><div class="greet">${hello}, ${esc(s.name)}</div><div class="sub">${prettyDate(d, true)}</div><button class="wind" data-go="options" aria-label="Difficulty: ${w.name}. Change">${strengthBar(w.level)}${w.name}</button>${SCENE}</section>
     <div class="tiles">${DRILLS.map(k => { const st = day(d)[k.id]; return tile(k.id, k.title, k.sub, st?.done ? (k.timed ? fmtTime(secs(st)) : `${total(st)}/${maxOf(k)}`) : st?.p.length ? 'Carry on' : 'Play', st?.done, k.color); }).join('')}</div>
     ${n > 1 || allDone(d) ? `<div class="card foot"><p>${allDone(d) ? '<b>All five done.</b> New tiles tomorrow. ' : ''}${n > 1 ? `<b>${n} days in a row.</b>` : ''}</p></div>` : ''}
-    <h2 class="sect">Get better</h2><div class="tiles">${tile('practice', 'Practice', 'As many rounds as you like', 'Open', 0, 'var(--deep)')}${tile('progress', 'Your Progress', 'Where you are strong, and what to work on', 'Open', 0, 'var(--indigo)')}${tile('card', 'The Practice Card', `${LINES.length} hands made for this app`, 'Open', 0, 'var(--blue)')}</div>`;
+    <h2 class="sect">Get better</h2><div class="tiles">${tile('practice', 'Practice', 'As many rounds as you like', 'Open', 0, 'var(--deep)')}${tile('progress', 'Your Progress', 'Where you are strong, and what to work on', 'Open', 0, 'var(--indigo)')}${tile('card', card.year ? 'My Card' : 'The Practice Card', card.year ? `Your ${card.year} League card` : `${LINES.length} hands made for this app`, 'Open', 0, 'var(--blue)')}</div>`;
 }
 
 // ---------- playing a drill ----------
 function drill(d, date) {
   const s = store.get(); let st, items;
-  if (date) { st = ((s.days[date] ??= {})[d.id] ??= { p: [], lv: s.level }); items = d.make(rng(`${d.id}|${date}`), levelOf(st, date), date); }
-  else { if (practice?.id !== d.id) practice = { id: d.id, seed: Math.random(), level: s.level, st: { p: [] } }; st = practice.st; items = d.make(rng(practice.seed), practice.level, null); }
+  if (date) { const all = (s.days[date] ??= {}); st = all[d.id];
+    // The racks are dealt from the card, so a drill left half done under a different card starts again.
+    if (!st || (!st.done && d.id !== 'calls' && (st.cd || 'practice') !== card.id)) st = all[d.id] = { p: [], lv: st?.lv ?? s.level, cd: card.id }; items = d.make(rng(`${d.id}|${date}`), levelOf(st, date), date); }
+  else { if (practice?.id !== d.id || practice.cd !== card.id) practice = { id: d.id, cd: card.id, seed: Math.random(), level: s.level, st: { p: [] } }; st = practice.st; items = d.make(rng(practice.seed), practice.level, null); }
   const name = date ? WIND[levelOf(st, date)].name : WIND[practice.level].name; let t0 = 0, iv;
   const tick = () => { const c = $('#clock'); if (c) c.textContent = fmtTime(Math.floor(((st.ms || 0) + (t0 ? Date.now() - t0 : 0)) / 1000) + 10 * st.p.filter(x => !x).length); };
   const stop = () => { if (t0) { st.ms = (st.ms || 0) + Date.now() - t0; t0 = 0; } if (date) store.save(); };
@@ -97,7 +99,7 @@ function drill(d, date) {
 // ---------- difficulty: one setting, used by the daily drills and by practice ----------
 const levelPicker = () => `<div class="card"><p class="lead">Difficulty</p><div class="levels" role="group" aria-label="Difficulty">${WIND.slice(1).map(w => `<button data-l="${w.level}" aria-pressed="${w.level === store.get().level}"><span class="wind">${strengthBar(w.level)}</span>${w.name}</button>`).join('')}</div><p class="muted small">It stays here until you change it. A drill you've already started today keeps its level. Make the Call is the same at every level.</p></div>`;
 function bindLevels() {
-  $('.levels').onclick = e => { const b = e.target.closest('button'); if (!b) return; store.get().level = +b.dataset.l; store.save(); document.querySelectorAll('.levels button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  $('.levels').onclick = e => { const b = e.target.closest('button'); if (!b) return; store.get().level = +b.dataset.l; store.save(); $('.levels').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
 }
 
 // ---------- practice ----------
@@ -132,14 +134,15 @@ function progress() {
 const KEYTEXT = '<div class="card key"><p>Different colors mean different suits, in any order. <b>F</b> flower, <b>D</b> dragon, <b>N E W S</b> winds, <b>0</b> Soap. Runs are shown starting at 1. <b>X</b> can be exposed, <b>C</b> is concealed.</p></div>';
 const cardLines = () => [...new Set(LINES.map(l => l.sec))].map(x => `<h2 class="sect">${x}</h2><div class="card lines">${LINES.filter(l => l.sec === x).map(l => `<div><div>${lineHtml(l)}<small>${l.note}</small></div><span>${l.x} ${l.pts}</span></div>`).join('')}</div>`).join('');
 function cardPage() {
-  view.innerHTML = `${back()}<div class="pagehead"><h1>The Practice Card</h1></div><p class="how">These hands were written for this app. They use the same kinds of patterns as a League card, so the habits carry over, but they are not the League's hands. Play real games from your own card.</p>${KEYTEXT}${cardLines()}`;
+  view.innerHTML = `${back()}<div class="pagehead"><h1>${card.year ? 'My Card' : 'The Practice Card'}</h1></div>${card.year ? `<p class="how">The hands from your ${card.year} League card, for your own use. If one doesn't match your printed card, go by the printed one.</p>` : `<p class="how">These hands were written for this app. They use the same kinds of patterns as a League card, so the habits carry over, but they are not the League's hands.</p>`}${hasCard() ? '' : unlockForm()}${KEYTEXT}${cardLines()}`;
+  bindUnlock();
 }
 // Pops up over a drill. With a rack in play it opens on the hands those tiles fit best.
 function openCard(mine) {
   const hand = $('#round')?.hand; mine &&= !!hand;
   let body = cardLines() + `<h2 class="sect">Reading the card</h2>${KEYTEXT}`;
   if (mine) { const c = counts(hand), top = rank(c, liveFrom(c), near(c, 4)); body = `<p class="how">The hands your tiles fit best, strongest first. Faded tiles are the ones you still need.</p>${headed(top, hand, 6)}`; }
-  sheet.innerHTML = `<div class="sh"><h2>${mine ? 'Your best hands' : 'The practice card'}</h2><button data-close>Close</button></div>${hand ? `<div class="tabs"><button data-m="1" aria-pressed="${mine}">Fits my rack</button><button data-m="" aria-pressed="${!mine}">Whole card</button></div>` : ''}<div class="sbody" tabindex="0">${body}</div>`;
+  sheet.innerHTML = `<div class="sh"><h2>${mine ? 'Your best hands' : card.year ? `My ${card.year} card` : 'The practice card'}</h2><button data-close>Close</button></div>${hand ? `<div class="tabs"><button data-m="1" aria-pressed="${mine}">Fits my rack</button><button data-m="" aria-pressed="${!mine}">Whole card</button></div>` : ''}<div class="sbody" tabindex="0">${body}</div>`;
   if (!sheet.open) sheet.showModal();
 }
 cardBtn.onclick = () => openCard(true);
@@ -152,13 +155,31 @@ function bindName(then) { $('#player').oninput = e => (draft = e.target.value); 
 function welcome() {
   view.innerHTML = `<section class="hero"><div class="greet">Welcome to your table</div><div class="sub">Five mahjong drills, new every day.</div>${SCENE}</section>${nameForm(draft, 'Deal me in')}`; bindName(route);
 }
+// ---------- her own card, locked with a password ----------
+const unlockForm = () => `<form class="card" id="unlock"><div class="field"><label for="cardwords">Have a card password?</label><input id="cardwords" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div><button class="btn wide">Unlock my card</button><p class="muted small" id="unmsg" role="status">You only need to do this once on this phone.</p></form>`;
+function bindUnlock() {
+  const f = $('#unlock'); if (!f) return;
+  f.onsubmit = async e => {
+    e.preventDefault(); const w = $('#cardwords').value; if (!w.trim()) return $('#cardwords').focus();
+    const b = $('button', f); b.disabled = true; $('#unmsg').textContent = 'Checking…';
+    try { await unlock(w); toast('Your card is in'); go('card'); }
+    catch (x) { b.disabled = false; $('#unmsg').textContent = x.message === 'offline' ? "Couldn't reach the card. Check your connection and try again." : "That password didn't work. Check the spelling of each word."; }
+  };
+}
+const cardChoice = () => hasCard() ? `<div class="card"><p class="lead">Play with</p><div class="levels" id="which" role="group" aria-label="Card"><button data-c="1" aria-pressed="${!!card.year}">My League card</button><button data-c="" aria-pressed="${!card.year}">Practice hands</button></div><button class="btn alt wide" id="forget" style="margin-top:12px">Remove my card from this phone</button></div>` : unlockForm();
+function bindCard() {
+  bindUnlock(); if (!$('#which')) return;
+  $('#which').onclick = e => { const b = e.target.closest('button'); if (b) { choose(!!b.dataset.c); options(); } };
+  let sure = 0; $('#forget').onclick = e => { if (!sure) { sure = 1; e.target.textContent = 'Tap again to remove it'; return; } forget(); options(); };
+}
+
 function options() {
   view.innerHTML = `${back()}<div class="pagehead"><h1>Options</h1></div>${levelPicker()}<div class="gap">${nameForm(store.get().name, 'Save')}</div>
-    <h2 class="sect">Put it on your Home Screen</h2><div class="card"><p><b>iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen.</p><p><b>Android:</b> open it in Chrome, tap the menu, then Add to Home screen.</p></div>
+    <h2 class="sect">Your card</h2>${cardChoice()}<h2 class="sect">Put it on your Home Screen</h2><div class="card"><p><b>iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen.</p><p><b>Android:</b> open it in Chrome, tap the menu, then Add to Home screen.</p></div>
     <h2 class="sect">What difficulty changes</h2><div class="card"><p>As you go up, racks start further from a finished hand, fewer throws count as right, wrong answers look more tempting, and passes are graded more strictly. New drills come every day at the level you've picked. Your scores are kept on this phone.</p></div>
-    <h2 class="sect">How throws and passes are graded</h2><div class="card"><p>The app looks at every hand on the practice card and how many tiles you still need. Pairs count as harder, because jokers can't fill them and you can't call for them. It then favors the play that keeps the most good hands alive. Players can disagree with it, and sometimes they'll be right.</p></div>
+    <h2 class="sect">How throws and passes are graded</h2><div class="card"><p>The app looks at every hand on the card you're using and how many tiles you still need. Pairs count as harder, because jokers can't fill them and you can't call for them. It then favors the play that keeps the most good hands alive. Players can disagree with it, and sometimes they'll be right.</p></div>
     <p class="muted small">Not connected to the National Mah Jongg League.</p>`;
-  bindLevels(); bindName(() => toast('Saved'));
+  bindLevels(); bindCard(); bindName(() => toast('Saved'));
 }
 
 // ---------- start ----------
@@ -166,7 +187,7 @@ $('#brand').onclick = () => go(''); $('#optBtn').onclick = () => go('options');
 addEventListener('hashchange', route);
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ practice, draft }));
-const boot = d => { practice = d?.practice || null; draft = d?.draft || ''; route(); };
+const boot = d => { practice = d?.practice || null; draft = d?.draft || ''; startCard(() => { if (!document.body.classList.contains('playing')) route(); }); route(); };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
 
 // Works without a signal once it has been opened, where it is hosted on its own site.

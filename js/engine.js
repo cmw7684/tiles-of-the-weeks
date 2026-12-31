@@ -5,16 +5,17 @@ import { LINES, VARS } from './card.js';
 // Tiles still missing for one version of a hand. Jokers fill groups of 3 or more, never pairs or singles.
 export function away(v, c) {
   let nat = 0, room = 0;
-  for (let i = 0; i < v.t.length; i++) { const h = Math.min(c[v.t[i]], v.n[i]); nat += h; if (v.n[i] >= 3) room += v.n[i] - h; }
+  for (let i = 0; i < v.t.length; i++) { const h = Math.min(c[v.t[i]], v.n[i]); nat += h; room += v.n[i] - Math.max(h, v.p[i]); }
   return 14 - nat - Math.min(c[J], room);
 }
 // How hard the missing tiles are to get: pairs cost more (no jokers, no calling), scarce tiles cost more.
 function cost(v, c, live) {
   let sum = 0; const u = [];
   for (let i = 0; i < v.t.length; i++) {
-    const t = v.t[i], need = v.n[i] - Math.min(c[t], v.n[i]); if (!need) continue;
-    if (v.n[i] >= 3) for (let k = 0; k < need; k++) u.push(live[t] - k > 1 ? 1 : live[t] - k === 1 ? 1.3 : 1.8);
-    else { if (live[t] < need) return 99; sum += need * (t === F ? 1.1 : live[t] > need ? 1.6 : 1.9); }
+    const t = v.t[i], h = Math.min(c[t], v.n[i]); if (h === v.n[i]) continue;
+    const must = Math.max(0, v.p[i] - h), need = v.n[i] - h - must; // real tiles only, then tiles a joker could be
+    if (must) { if (live[t] < must) return 99; sum += must * (t === F ? 1.1 : live[t] > must ? 1.6 : 1.9); }
+    for (let k = must; k < must + need; k++) u.push(live[t] - k > 1 ? 1 : live[t] - k === 1 ? 1.3 : 1.8);
   }
   if (c[J]) { u.sort((a, b) => b - a); u.splice(0, c[J]); }
   for (const x of u) sum += x;
@@ -48,5 +49,7 @@ export function gradePasses(hand) {
   const best = [...seen].sort((x, y) => y[1] - x[1])[0];
   return { best: best[0].split(',').map(Number), q: p => (seen.get(p.slice().sort((x, y) => x - y).join()) || 0) / best[1] };
 }
+// The groups a hand still has to fill once these exposures are taken out, or null if they don't fit it.
+export function after(v, exp) { const g = v.g.slice(); for (const [t, n] of exp) { const i = g.findIndex(x => x[0] === t && x[1] === n); if (i < 0) return null; g.splice(i, 1); } return g; }
 // Which hands fit what a player has exposed?
-export const fits = exp => VARS.filter(v => LINES[v.line].x === 'X' && exp.every(([t, n]) => v.t.some((x, i) => x === t && v.n[i] === n)));
+export const fits = exp => VARS.filter(v => LINES[v.line].x === 'X' && after(v, exp));

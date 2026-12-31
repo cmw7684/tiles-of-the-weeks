@@ -70,3 +70,5 @@ main{max-width:640px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-lef
 .sbody{overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(24px + env(safe-area-inset-bottom));flex:1;color:inherit}.sbody .sect:first-child{margin-top:4px}
 button.wind{border:0;color:inherit;margin-left:max(20px,calc(50vw - 304px));min-height:44px}
 .levels button{display:flex;align-items:center;gap:8px;justify-content:center;padding:6px 8px;font-size:15px;line-height:1.2}.levels .wind i{gap:2px}.levels .wind b{width:4px;background:light-dark(rgb(12 35 66/.18),rgb(255 255 255/.2))}.levels .wind b.on{background:var(--mango-d)}.levels [aria-pressed=true] .wind b{background:rgb(255 255 255/.3)}.levels [aria-pressed=true] .wind b.on{background:var(--mango)}
+.line i{font-style:normal;font-weight:600;font-size:14px;color:var(--soft)}
+.lh>.line,.lines>div>div{flex:1}.lh em,.lines>div>span{flex:none}

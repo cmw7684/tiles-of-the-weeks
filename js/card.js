@@ -3,7 +3,7 @@
 // Da/Db/Dc = the dragon that matches that suit, X/Y = any two different dragons, N E W S, F.
 // Ya = the four digits of the card year as singles, La = that year's own digit (6 for 2026), O = Soap as zero.
 import { IX } from './tiles.js';
-import { today } from './util.js';
+import { today, esc } from './util.js';
 // A new card year starts each April, about when the League's card comes out. Nothing here needs editing for it.
 export const cardYear = d => +d.slice(0, 4) - (d.slice(5, 7) < '04' ? 1 : 0);
 export const YEAR = cardYear(today());
@@ -42,6 +42,13 @@ const RAW = [
   ['Singles and pairs', '2:2a 2:4a 2:6a 2:8a 2:2b 2:8b 2:F', 'C', 50, 'Two suits'],
   ['Singles and pairs', '1:F 1:1a 1:2a 1:3a 1:4a 1:5a 1:6a 1:7a 1:8a 1:9a 2:Db 2:Dc', 'C', 50, 'One suit, dragons match the other two'],
 ];
+// One exact version of a hand. g = its groups as printed; t, n = each tile and how many are needed in all;
+// p = how many of those must be real tiles (singles and pairs), since jokers only go in groups of three or more.
+export function compile(line, g) {
+  const m = new Map();
+  for (const [t, n] of g) { const e = m.get(t) || [0, 0]; e[0] += n; if (n < 3) e[1] += n; m.set(t, e); }
+  return { line, g, t: [...m.keys()], n: [...m.values()].map(e => e[0]), p: [...m.values()].map(e => e[1]) };
+}
 const DR = { B: 'G', C: 'R', D: 'O' };
 const PERMS = ['BCD', 'BDC', 'CBD', 'CDB', 'DBC', 'DCB'];
 const DPAIR = ['RG', 'GR', 'RO', 'OR', 'GO', 'OG'];
@@ -60,16 +67,15 @@ RAW.forEach(([sec, spec, x, pts, note], id) => {
       if (k[0] === 'D') return e(IX[DR[sx[k[1]]]]);
       const s = sx[k.at(-1)], num = k[0] === 'n' ? n + (+k.slice(1, -1) || 0) : +k[0];
       return e(IX[num + s]);
-    }).reduce((a, x) => { const o = !x[2] && a.find(y => y[0] === x[0]); if (o) o[1]++; else a.push(x); return a; }, []);
-    // Repeated digits (two 2s) merge into one entry. Three or more would look like a pung, which singles are not.
-    if (v.some(x => !x[2] && x[1] > 2) || new Set(v.map(x => x[0])).size < v.length) continue;
-    const key = v.map(a => a[0] + '.' + a[1]).sort().join();
+    });
+    const c = compile(id, v.map(x => [x[0], x[1]])), key = c.g.map(a => a.join('.')).sort().join();
     if (seen.has(key)) continue; seen.add(key);
-    VARS.push({ line: id, t: v.map(a => a[0]), n: v.map(a => a[1]) });
+    VARS.push(c);
   }
 });
 // Printed the way a card is: colors mean "different suits", not particular ones.
 export function lineHtml(l) {
+  if (l.show) return `<span class="line">${l.show.map((a, i) => (i ? '<br><i>or</i> ' : '') + a.map(([c, x]) => `<b class="s${esc(c)}">${esc(x)}</b>`).join(' ')).join('')}</span>`;
   return `<span class="line">${l.g.map(({ n, k }) => {
     if (k === 'X' || k === 'Y') return `<b class="s0">${'D'.repeat(n)}</b>`;
     if (k.length === 1) return `<b class="s0">${(k === 'O' ? '0' : k).repeat(n)}</b>`;
@@ -78,5 +84,14 @@ export function lineHtml(l) {
     return `<b class="${s}">${ch.repeat(n)}</b>`;
   }).join(' ')}</span>`;
 }
-// Drop a hand that this year's digits can't make.
-for (const l of LINES.slice()) if (!VARS.some(v => v.line === l.id)) l.off = 1;
+
+// The player's own card, once unlocked, takes the place of the practice hands everywhere. null puts them back.
+const PRACTICE = { lines: LINES.slice(), vars: VARS.slice() };
+export const card = { id: 'practice', year: 0 };
+export function useCard(d) {
+  LINES.length = 0; VARS.length = 0;
+  if (!d) { for (const l of PRACTICE.lines) LINES.push(l); for (const v of PRACTICE.vars) VARS.push(v); card.id = 'practice'; card.year = 0; return; }
+  d.lines.forEach((l, id) => LINES.push({ ...l, id }));
+  for (const [line, ...g] of d.vars) VARS.push(compile(line, g));
+  card.id = d.id; card.year = d.year;
+}

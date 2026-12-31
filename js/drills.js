@@ -2,7 +2,7 @@
 // view(el, item, st, done) draws a round; done(points, note) records it. st.x keeps choices a later round needs.
 import { IDS, COPIES, F, J, nameOf, sortTiles, counts, tileSvg, row } from './tiles.js';
 import { LINES, VARS, lineHtml } from './card.js';
-import { away, rank, near, liveFrom, gradeThrows, gradePasses, fits } from './engine.js';
+import { away, rank, near, liveFrom, gradeThrows, gradePasses, fits, after } from './engine.js';
 import { CALLS } from './calls.js';
 import { puzzlers } from './puzzlers.js';
 import { shuffle, pick, rng, $, dayNumber } from './util.js';
@@ -16,12 +16,12 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // Shows a version of a hand with the tiles still missing faded out.
 export function target(v, hand) {
   const c = counts(hand); let jk = c[J];
-  const cells = v.t.map((t, i) => { const h = Math.min(c[t], v.n[i]); let s = tileSvg(t).repeat(h), m = v.n[i] - h; while (m && jk && v.n[i] >= 3) { s += tileSvg(J); m--; jk--; } return `<span>${s}${tileSvg(t).replace('class="t"', 'class="t gone"').repeat(m)}</span>`; });
+  const cells = v.t.map((t, i) => { const h = Math.min(c[t], v.n[i]); let s = tileSvg(t).repeat(h), m = v.n[i] - h, room = v.n[i] - Math.max(h, v.p[i]); while (room && jk) { s += tileSvg(J); m--; room--; jk--; } return `<span>${s}${tileSvg(t).replace('class="t"', 'class="t gone"').repeat(m)}</span>`; });
   return `<div class="target">${cells.join('')}</div>`;
 }
 export function headed(top, hand, n = 2) {
   return top.slice(0, n).map(x => {
-    const c = counts(hand), d = away(x.v, c), pair = x.v.t.filter((t, i) => x.v.n[i] < 3 && c[t] < x.v.n[i]);
+    const c = counts(hand), d = away(x.v, c), pair = x.v.t.filter((t, i) => c[t] < x.v.p[i]);
     return `<div class="toward"><div class="lh">${lineHtml(x.line)}<em>${d ? plural(d, 'tile') + ' away' : 'Complete'}</em></div>${target(x.v, hand)}${pair.length ? `<p>Jokers can't help with ${list(pair)}.</p>` : ''}</div>`;
   }).join('');
 }
@@ -115,19 +115,19 @@ const discard = {
 function tableRound(level, r) {
   for (let tries = 0; tries < 3000; tries++) {
     const L = lvl(level, r), v = pick(VARS, r); if (LINES[v.line].x !== 'X') continue;
-    const big = v.t.map((t, i) => [t, v.n[i]]).filter(([t, n]) => n >= 3); if (big.length < 2) continue;
+    const big = v.g.filter(([, n]) => n >= 3); if (big.length < 2) continue;
     const exp = shuffle(big, r).slice(0, 2), fit = fits(exp), lines = [...new Set(fit.map(x => x.line))];
     if (L < 3 && lines.length > 1) continue; if (L > 4 && fit.length < 2) continue;
     // Decoys: hands that match one exposure but not both.
     const half = [...new Set([...fits([exp[0]]), ...fits([exp[1]])].map(x => x.line))].filter(l => !lines.includes(l));
     const others = LINES.filter(l => !l.off && l.x === 'X' && !lines.includes(l.id) && !half.includes(l.id)).map(l => l.id);
     const opts = shuffle([v.line, ...shuffle(half, r), ...shuffle(others, r)].slice(0, 4), r);
-    const need = new Set(); for (const f of fit) f.t.forEach((t, i) => { if (!exp.some(e => e[0] === t)) need.add(t); });
+    const need = new Set(); for (const f of fit) for (const [t] of after(f, exp)) need.add(t);
     if (need.size < 3) continue;
     const nums = [...need].filter(t => t < 27).map(t => t % 9);
     const safe = IDS.map((_, i) => i).filter(i => i !== J && i !== F && !need.has(i)), tempting = safe.filter(i => i < 27 && nums.includes(i % 9) && !exp.some(e => e[0] === i));
     const s = pick(L > 2 && tempting.length ? tempting : safe, r);
-    const jk = exp.map(([, n]) => (n === 5 ? 1 + Math.floor(r() * 2) : r() < .4 ? 1 : 0));
+    const jk = exp.map(([, n]) => (n >= 5 ? n - 4 + Math.floor(r() * 2) : r() < .4 ? 1 : 0));
     return { exp, jk, fit: lines, need: [...need], opts, right: opts.indexOf(v.line), tiles: shuffle([s, ...shuffle([...need], r).slice(0, 3)], r), safe: s, vars: fit };
   }
 }

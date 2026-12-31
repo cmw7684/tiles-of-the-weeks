@@ -1,5 +1,5 @@
 // Network first, so updates always come through; the cache is only for when there's no signal.
-const CACHE = 'totw-v1';
+const CACHE = 'totw-v2';
 self.addEventListener('install', () => self.skipWaiting());
 // Only this app's own old caches: other apps can share the same github.io address.
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('totw-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
