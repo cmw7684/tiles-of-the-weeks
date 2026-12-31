@@ -173,13 +173,29 @@ function bindCard() {
   let sure = 0; $('#forget').onclick = e => { if (!sure) { sure = 1; e.target.textContent = 'Tap again to remove it'; return; } forget(); options(); };
 }
 
+// ---------- refresh ----------
+const BUILD = 'December 31, 2026'; // change this with every update: it's how anyone can tell which version a phone has
+async function refresh(b) {
+  b.disabled = true; b.textContent = 'Checking…';
+  try {
+    // HEAD goes straight to the site. An ordinary request could be answered from this phone's offline copy.
+    if (!(await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).ok) throw 0;
+    // Fetch every file again past the browser's saved copies, then restart. Scores and the card are stored separately and stay.
+    const files = [...new Set([location.pathname, ...performance.getEntriesByType('resource').map(x => x.name).filter(u => u.startsWith(location.origin))])];
+    const got = await Promise.all(files.map(u => fetch(u, { cache: 'reload' }))); if (!got[0].ok) throw 0;
+    await (await navigator.serviceWorker?.getRegistration())?.update().catch(() => {});
+    try { sessionStorage.setItem('totw.fresh', '1'); } catch { /* no message, that's all */ }
+    location.reload();
+  } catch { b.disabled = false; b.textContent = 'Refresh the app'; $('#rfmsg').textContent = "Couldn't connect. Check your signal and try again."; }
+}
 function options() {
   view.innerHTML = `${back()}<div class="pagehead"><h1>Options</h1></div>${levelPicker()}<div class="gap">${nameForm(store.get().name, 'Save')}</div>
     <h2 class="sect">Your card</h2>${cardChoice()}<h2 class="sect">Put it on your Home Screen</h2><div class="card"><p><b>iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen.</p><p><b>Android:</b> open it in Chrome, tap the menu, then Add to Home screen.</p></div>
     <h2 class="sect">What difficulty changes</h2><div class="card"><p>As you go up, racks start further from a finished hand, fewer throws count as right, wrong answers look more tempting, and passes are graded more strictly. New drills come every day at the level you've picked. Your scores are kept on this phone.</p></div>
     <h2 class="sect">How throws and passes are graded</h2><div class="card"><p>The app looks at every hand on the card you're using and how many tiles you still need. Pairs count as harder, because jokers can't fill them and you can't call for them. It then favors the play that keeps the most good hands alive. Players can disagree with it, and sometimes they'll be right.</p></div>
+    <h2 class="sect">Get the latest version</h2><div class="card"><p id="rfmsg" role="status">This version is from ${BUILD}. Refreshing keeps your scores, streak and card.</p><button class="btn wide" id="refresh">Refresh the app</button></div>
     <p class="muted small">Not connected to the National Mah Jongg League.</p>`;
-  bindLevels(); bindCard(); bindName(() => toast('Saved'));
+  bindLevels(); bindCard(); $('#refresh').onclick = e => refresh(e.target); bindName(() => toast('Saved'));
 }
 
 // ---------- start ----------
@@ -189,6 +205,8 @@ const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ practice, draft }));
 const boot = d => { practice = d?.practice || null; draft = d?.draft || ''; startCard(() => { if (!document.body.classList.contains('playing')) route(); }); route(); };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
+
+try { if (sessionStorage.getItem('totw.fresh')) { sessionStorage.removeItem('totw.fresh'); toast('You have the latest version'); } } catch { /* fine */ }
 
 // Works without a signal once it has been opened, where it is hosted on its own site.
 if ('serviceWorker' in navigator && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});

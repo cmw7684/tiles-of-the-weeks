@@ -8,4 +8,6 @@ Daily American mahjong drills. A static site with no build step, hosted on GitHu
 
 - `content/card.enc.json` is the player's own card, encrypted (AES-GCM, PBKDF2 key from her password). Without the password the app uses the practice hands. Never commit the readable hands, the photos or the password.
 
+With every update, change `BUILD` in `js/app.js`. It shows in Options, beside the refresh button.
+
 Hosting: Settings > Pages > Deploy from a branch > `main` / `(root)`.
