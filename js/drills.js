@@ -36,6 +36,39 @@ function fresh(hand, c) { for (const t of hand) c[t]--; return c.every(x => x >=
 
 // ---------- 1. The Charleston ----------
 const DIRS = ['right', 'across', 'left'];
+const less = (a, b) => { const x = a.slice(); for (const t of b) { const i = x.indexOf(t); if (i >= 0) x.splice(i, 1); } return x; };
+const join = (a, w = 'and') => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ` ${w} ` + a.at(-1));
+// Groups [name, count] pairs that share a count, biggest count first.
+const byCount = a => [3, 2, 1].map(n => [a.filter(x => x[1] === n).map(x => x[0]), n]).filter(x => x[0].length);
+const HOW = ['none', 'one', 'two', 'all three'];
+// Says why the best pass is best: what it lets go, what it keeps, and what a different pass gave up.
+export function whyPass(hand, best, mine) {
+  const kept = less(hand, best), c = counts(kept), live = liveFrom(counts(hand)), top = rank(c, live).slice(0, 3), lead = top[0], out = [];
+  // How many of the three strongest hands could still use one more of this tile?
+  const wants = (t, have) => top.filter(x => { const i = x.v.t.indexOf(t); return i >= 0 && x.v.n[i] > have[t]; }).length;
+  const free = [], spare = [], some = [];
+  for (const t of new Set(best)) { const n = wants(t, c); if (n) some.push([t, n]); else if (c[t] && top.some(x => x.v.t.includes(t))) spare.push(t); else free.push(t); }
+  const names = a => join([...new Set(a)].map(t => { const n = best.filter(x => x === t).length; return n > 1 ? `your ${n === 2 ? 'pair of' : 'three'} ${nameOf(t)}${t === F ? 's' : ''}` : nameOf(t); }), 'or');
+  if (free.length) out.push(`<b>What it lets go:</b> none of your three strongest hands use ${names(free)}.`);
+  if (spare.length) out.push(`<b>Spare tiles:</b> you still have enough ${list(spare)} without ${best.filter(t => spare.includes(t)).length > 1 ? 'them' : 'it'}.`);
+  if (some.length) out.push(`<b>The smallest loss:</b> ${byCount(some.map(([t, n]) => [nameOf(t), n])).map(([a, n]) => `${join(a)} ${a.length > 1 ? 'fit' : 'fits'} ${n === 3 ? 'all three' : `only ${HOW[n]}`} of your three strongest hands`).join(', and ')}, but your other tiles are worth more.`);
+  const word = { 2: 'pair of', 3: 'three', 4: 'four' }, keep = [];
+  for (const t of new Set(kept)) {
+    if (t === J) continue; const n = top.filter(x => { const i = x.v.t.indexOf(t); return i >= 0 && x.v.n[i] >= 2; }).length;
+    if (c[t] >= 2 && n) keep.push([`your ${word[c[t]] || c[t]} ${nameOf(t)}${t === F ? 's' : ''}`, n, c[t]]);
+  }
+  keep.sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+  const say = byCount(keep.slice(0, 4)).map(([a, n]) => `${join(a)} (used in ${n === 3 ? 'all three' : `${HOW[n]} of the three`})`); if (c[J]) say.push(c[J] > 1 ? `your ${c[J]} jokers` : 'your joker');
+  if (say.length) out.push(`<b>What it keeps:</b> ${join(say)}.`);
+  const d = away(lead.v, c); out.push(`<b>Where it leaves you:</b> ${plural(d, 'tile')} away from your strongest hand${mine.slice().sort().join() === best.slice().sort().join() ? '' : `:${target(lead.v, kept)}`}`);
+  const gave = less(mine, best);
+  if (gave.length) {
+    const mk = counts(less(hand, mine)), lost = [...new Set(gave)].map(t => [t, wants(t, mk)]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+    const md = Math.min(...VARS.filter(v => v.line === lead.line.id).map(v => away(v, mk)));
+    out.push(`<b>Your pass:</b> ${lost.length ? `you gave up ${byCount(lost.map(([t, n]) => [nameOf(t), n])).map(([a, n]) => `${join(a)}, needed by ${n === 3 ? 'all three' : `${HOW[n]} of the three`}`).join(', and ')}.` : 'it kept those three hands going, but left you a little less to fall back on.'}${md > d ? ` It leaves that hand ${plural(md, 'tile')} away instead of ${d}.` : ''}`);
+  }
+  return `<ul class="why">${out.map(x => `<li>${x}</li>`).join('')}</ul>`;
+}
 const charleston = {
   id: 'charleston', title: 'Charleston', sub: 'Right, across, left', color: 'var(--blue)', per: 2,
   how: 'Pick three tiles to pass. You get more points for passes that keep your best hands alive.',
@@ -65,8 +98,8 @@ const charleston = {
       const after = kept.concat(it.get), kc = counts(kept), top = rank(kc, liveFrom(counts(hand)));
       el.querySelectorAll('.rack button').forEach(b => (b.disabled = true)); st.x[it.i] = mine;
       $('.after', el).innerHTML = verdict(['no', 'near', 'ok'][pts], ['That pass hurt.', 'Not bad.', 'Good pass.'][pts], pts === 2 ? 'Your best hands are all still there.' : pts ? 'A different three would keep more open.' : 'You broke up tiles your best hands needed.')
-        + (q < .999 ? `<h3>${pts === 2 ? 'The very best pass' : 'A stronger pass'}</h3>${row(sortTiles(g.best), 'sm')}` : '')
-        + `<h3>What you're building toward</h3>${headed(top, kept)}`
+        + (q < .999 ? `<h3>${pts === 2 ? 'The very best pass' : 'A stronger pass'}</h3>${row(sortTiles(g.best), 'sm')}<h3>Why it's the best</h3>` : '<h3>Why it works</h3>') + whyPass(hand, q < .999 ? g.best : mine, mine)
+        + `<h3>What you're building toward${q < .999 ? ' after your pass' : ''}</h3>${headed(top, kept)}`
         + (it.i === 2 ? `<h3>Last three passed to you</h3>${row(sortTiles(it.get), 'sm')}<p class="muted">After the Charleston, your closest hand is ${plural(Math.min(...near(counts(after), 0).map(v => away(v, counts(after)))), 'tile')} away.</p>` : '') + cont;
       done(pts);
     };

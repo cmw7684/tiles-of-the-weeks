@@ -174,7 +174,7 @@ function bindCard() {
 }
 
 // ---------- refresh ----------
-const BUILD = 'December 31, 2026'; // change this with every update: it's how anyone can tell which version a phone has
+const BUILD = 'December 31, 2026, 6:30 PM'; // change this with every update: it's how anyone can tell which version a phone has
 async function refresh(b) {
   b.disabled = true; b.textContent = 'Checking…';
   try {

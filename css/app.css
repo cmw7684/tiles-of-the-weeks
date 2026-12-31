@@ -73,3 +73,4 @@ button.wind{border:0;color:inherit;margin-left:max(20px,calc(50vw - 304px));min-
 .line i{font-style:normal;font-weight:600;font-size:14px;color:var(--soft)}
 .lh>.line,.lines>div>div{flex:1}.lh em,.lines>div>span{flex:none}
 .card>p+.btn{margin-top:12px}
+.why{margin:0;padding:12px 14px 12px 32px;background:var(--card);border-radius:12px;box-shadow:var(--shadow)}.why li+li{margin-top:8px}.why .target{margin-top:6px}
