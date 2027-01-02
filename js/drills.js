@@ -1,11 +1,11 @@
 // The five daily drills. Each one deals its rounds from a seed, so a day always has the same tiles.
 // view(el, item, st, done) draws a round; done(points, note) records it. st.x keeps choices a later round needs.
 import { IDS, COPIES, F, J, nameOf, sortTiles, counts, tileSvg, row } from './tiles.js';
-import { LINES, VARS, lineHtml } from './card.js';
+import { LINES, VARS, lineHtml, card, YEAR } from './card.js';
 import { away, rank, near, liveFrom, gradeThrows, gradePasses, fits, after } from './engine.js';
 import { CALLS } from './calls.js';
 import { puzzlers } from './puzzlers.js';
-import { shuffle, pick, rng, $, dayNumber } from './util.js';
+import { shuffle, pick, rng, $, dayNumber, store } from './util.js';
 
 const lvl = (level, r) => level || 1 + Math.floor(r() * 6);
 const wall = () => COPIES.flatMap((n, i) => Array(n).fill(i));
@@ -69,9 +69,44 @@ export function whyPass(hand, best, mine) {
   }
   return `<ul class="why">${out.map(x => `<li>${x}</li>`).join('')}</ul>`;
 }
+// What a pass could hand to the player who gets it. This never changes the score, which is about her own hand.
+export function giving(p) {
+  const id = p.map(t => IDS[t]), wind = id.filter(t => 'NEWS'.includes(t)), dragon = id.filter(t => 'RGO'.includes(t)), fl = id.filter(t => t === 'F').length, out = [];
+  const digits = [...new Set(String(card.year || YEAR).replace(/0/g, ''))], dated = p.filter((t, i) => id[i].length === 2 && digits.includes(id[i][0]));
+  if (fl) out.push(fl > 1 ? `${fl === 2 ? 'two' : 'three'} flowers together, which is a big gift` : 'a flower, which fits hands all over the card');
+  for (const t of new Set(p)) { const n = p.filter(x => x === t).length; if (n > 1 && t !== F) out.push(`a ready-made ${GROUPS[n]} of ${nameOf(t)}`); }
+  if (new Set(wind).size > 1) out.push('two or more winds together');
+  if (id.includes('O') && dated.length) out.push(`Soap with ${join([...new Set(dated)].map(nameOf))}, the start of a year hand`);
+  if (fl && dragon.length) out.push(`${fl > 1 ? 'flowers' : 'a flower'} with a dragon`);
+  if (dragon.length && wind.length) out.push('a dragon and a wind together');
+  return out;
+}
+const GROUPS = { 2: 'pair', 3: 'pung' };
+function caution(mine, best, same) {
+  const a = giving(mine), b = same ? [] : giving(best); if (!a.length && !b.length) return '';
+  return `<h3>What you're handing over</h3><div class="note">${a.length ? `<p>Your pass gives the next player ${join(a)}.</p>` : ''}${b.length ? `<p>${a.length ? 'The' : 'One catch: the'} best pass for your own hand gives away ${join(b)}.</p>` : ''}<p class="muted">This doesn't change your score. It's something to weigh up when two passes look about equal.</p></div>`;
+}
+// The sections a rack suits, strongest first: every hand in a section counts, close ones far more.
+export function sections(hand) {
+  const c = counts(hand), m = new Map();
+  for (const x of rank(c, liveFrom(c))) { const e = m.get(x.line.sec) || { sec: x.line.sec, v: 0, top: x }; e.v += 3 ** -x.cost; m.set(x.line.sec, e); }
+  return [...m.values()].sort((a, b) => b.v - a.v);
+}
+function askSection(el, hand, st, next) {
+  const all = sections(hand), best = all[0], opts = [best.sec, ...shuffle(all.slice(1, 6), rng(hand.join())).slice(0, 3).map(x => x.sec)], order = LINES.map(l => l.sec), c = counts(hand);
+  opts.sort((a, b) => order.indexOf(a) - order.indexOf(b)); el.hand = hand;
+  el.innerHTML = `<h2>First, which section suits this rack?</h2><div class="rack still">${hand.map(tileSvg).join('')}</div><div class="opts two"></div><div class="after"></div>`;
+  choices(el, opts, i => {
+    const me = all.find(x => x.sec === opts[i]), q = me.v / best.v, ok = q >= .7; markChoices(el, ok ? i : opts.indexOf(best.sec), i);
+    const d = away(best.top.v, c), how = x => `${plural(away(x.top.v, c), 'tile')} away`;
+    $('.after', el).innerHTML = verdict(ok ? 'ok' : q >= .35 ? 'near' : 'no', me === best ? 'Good eye.' : ok ? 'Good choice.' : q >= .35 ? 'Possible.' : 'Not the strongest.', me === best ? `${best.sec} is your best direction.` : ok ? `It's about as strong as ${best.sec}.` : `${best.sec} gives you more to work with. Its best hand is ${how(best)}, and the best in ${me.sec} is ${how(me)}.`)
+      + `<h3>Your best hand in ${best.sec}</h3><div class="toward"><div class="lh">${lineHtml(best.top.line)}<em>${plural(d, 'tile')} away</em></div>${target(best.top.v, hand)}</div><p class="muted">Keep ${all[1].sec} in mind as a backup. This question isn't scored.</p><button class="btn wide" data-go-pass>Now pass three right</button>`;
+    st.sec = 1; store.save(); $('[data-go-pass]', el).onclick = () => { window.scrollTo(0, 0); next(); };
+  });
+}
 const charleston = {
   id: 'charleston', title: 'Charleston', sub: 'Right, across, left', color: 'var(--blue)', per: 2,
-  how: 'Pick three tiles to pass. You get more points for passes that keep your best hands alive.',
+  how: 'Find your section first, then pick three tiles to pass. You score for passes that keep your best hands alive.',
   make(r, level) {
     for (;;) {
       const w = shuffle(wall(), r), hand = w.slice(0, 13); if (hand.filter(t => t === J).length > 2) continue;
@@ -83,7 +118,8 @@ const charleston = {
   view(el, it, st, done) {
     let hand = it.hand.slice(); st.x ??= [];
     for (let k = 0; k < it.i; k++) { for (const t of st.x[k]) hand.splice(hand.indexOf(t), 1); hand.push(...it.all.slice(k * 3, k * 3 + 3)); }
-    hand = sortTiles(hand); el.hand = hand; const sel = new Set();
+    hand = sortTiles(hand); if (!it.i && !st.sec) return askSection(el, hand, st, () => this.view(el, it, st, done));
+    el.hand = hand; const sel = new Set();
     el.innerHTML = `<h2>Pass three ${DIRS[it.i]}</h2>${it.i ? `<p class="muted">You were passed ${list(it.all.slice(it.i * 3 - 3, it.i * 3))}.</p>` : ''}
       <div class="rack">${hand.map((t, i) => `<button data-i="${i}" aria-pressed="false" ${t === J ? 'disabled' : ''}>${tileSvg(t)}</button>`).join('')}</div>
       <div class="after"><button class="btn wide" id="pass" disabled>Pick three tiles</button></div>`;
@@ -98,7 +134,7 @@ const charleston = {
       const after = kept.concat(it.get), kc = counts(kept), top = rank(kc, liveFrom(counts(hand)));
       el.querySelectorAll('.rack button').forEach(b => (b.disabled = true)); st.x[it.i] = mine;
       $('.after', el).innerHTML = verdict(['no', 'near', 'ok'][pts], ['That pass hurt.', 'Not bad.', 'Good pass.'][pts], pts === 2 ? 'Your best hands are all still there.' : pts ? 'A different three would keep more open.' : 'You broke up tiles your best hands needed.')
-        + (q < .999 ? `<h3>${pts === 2 ? 'The very best pass' : 'A stronger pass'}</h3>${row(sortTiles(g.best), 'sm')}<h3>Why it's the best</h3>` : '<h3>Why it works</h3>') + whyPass(hand, q < .999 ? g.best : mine, mine)
+        + (q < .999 ? `<h3>${pts === 2 ? 'The very best pass' : 'A stronger pass'}</h3>${row(sortTiles(g.best), 'sm')}<h3>Why it's the best</h3>` : '<h3>Why it works</h3>') + whyPass(hand, q < .999 ? g.best : mine, mine) + caution(mine, g.best, q >= .999)
         + `<h3>What you're building toward${q < .999 ? ' after your pass' : ''}</h3>${headed(top, kept)}`
         + (it.i === 2 ? `<h3>Last three passed to you</h3>${row(sortTiles(it.get), 'sm')}<p class="muted">After the Charleston, your closest hand is ${plural(Math.min(...near(counts(after), 0).map(v => away(v, counts(after)))), 'tile')} away.</p>` : '') + cont;
       done(pts);

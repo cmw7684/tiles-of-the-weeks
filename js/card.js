@@ -87,11 +87,12 @@ export function lineHtml(l) {
 
 // The player's own card, once unlocked, takes the place of the practice hands everywhere. null puts them back.
 const PRACTICE = { lines: LINES.slice(), vars: VARS.slice() };
-export const card = { id: 'practice', year: 0 };
+// id names the set of hands (a drill half done under other hands restarts); sheet = her own notes, if any.
+export const card = { id: 'practice', year: 0, sheet: null };
 export function useCard(d) {
   LINES.length = 0; VARS.length = 0;
-  if (!d) { for (const l of PRACTICE.lines) LINES.push(l); for (const v of PRACTICE.vars) VARS.push(v); card.id = 'practice'; card.year = 0; return; }
+  if (!d) { for (const l of PRACTICE.lines) LINES.push(l); for (const v of PRACTICE.vars) VARS.push(v); card.id = 'practice'; card.year = 0; card.sheet = null; return; }
   d.lines.forEach((l, id) => LINES.push({ ...l, id }));
   for (const [line, ...g] of d.vars) VARS.push(compile(line, g));
-  card.id = d.id; card.year = d.year;
+  card.id = d.deck || d.id; card.year = d.year; card.sheet = d.sheet || null;
 }

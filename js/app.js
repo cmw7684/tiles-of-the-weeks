@@ -20,7 +20,7 @@ function route() {
   const name = location.hash.slice(1), d = DRILLS.find(x => x.id === name);
   if (d) return drill(d, today());
   if (name.startsWith('practice-')) { const p = DRILLS.find(x => x.id === name.slice(9)); if (p) return drill(p, null); }
-  return ({ practice: practicePage, progress, card: cardPage, options }[name] || home)();
+  return ({ practice: practicePage, progress, card: cardPage, notes: notesPage, options }[name] || home)();
 }
 
 // ---------- scores ----------
@@ -57,7 +57,7 @@ function home() {
   view.innerHTML = `<section class="hero"><div class="greet">${hello}, ${esc(s.name)}</div><div class="sub">${prettyDate(d, true)}</div><button class="wind" data-go="options" aria-label="Difficulty: ${w.name}. Change">${strengthBar(w.level)}${w.name}</button>${SCENE}</section>
     <div class="tiles">${DRILLS.map(k => { const st = day(d)[k.id]; return tile(k.id, k.title, k.sub, st?.done ? (k.timed ? fmtTime(secs(st)) : `${total(st)}/${maxOf(k)}`) : st?.p.length ? 'Carry on' : 'Play', st?.done, k.color); }).join('')}</div>
     ${n > 1 || allDone(d) ? `<div class="card foot"><p>${allDone(d) ? '<b>All five done.</b> New tiles tomorrow. ' : ''}${n > 1 ? `<b>${n} days in a row.</b>` : ''}</p></div>` : ''}
-    <h2 class="sect">Get better</h2><div class="tiles">${tile('practice', 'Practice', 'As many rounds as you like', 'Open', 0, 'var(--deep)')}${tile('progress', 'Your Progress', 'Where you are strong, and what to work on', 'Open', 0, 'var(--indigo)')}${tile('card', card.year ? 'My Card' : 'The Practice Card', card.year ? `Your ${card.year} League card` : `${LINES.length} hands made for this app`, 'Open', 0, 'var(--blue)')}</div>`;
+    <h2 class="sect">Get better</h2><div class="tiles">${tile('practice', 'Practice', 'As many rounds as you like', 'Open', 0, 'var(--deep)')}${tile('progress', 'Your Progress', 'Where you are strong, and what to work on', 'Open', 0, 'var(--indigo)')}${card.sheet ? tile('notes', 'Cheat Sheet', `Your notes for the ${card.year} card`, 'Open', 0, 'var(--sky)', 'calls') : ''}${tile('card', card.year ? 'My Card' : 'The Practice Card', card.year ? `Your ${card.year} League card` : `${LINES.length} hands made for this app`, 'Open', 0, 'var(--blue)')}</div>`;
 }
 
 // ---------- playing a drill ----------
@@ -137,16 +137,23 @@ function cardPage() {
   view.innerHTML = `${back()}<div class="pagehead"><h1>${card.year ? 'My Card' : 'The Practice Card'}</h1></div>${card.year ? `<p class="how">The hands from your ${card.year} League card, for your own use. If one doesn't match your printed card, go by the printed one.</p>` : `<p class="how">These hands were written for this app. They use the same kinds of patterns as a League card, so the habits carry over, but they are not the League's hands.</p>`}${hasCard() ? '' : unlockForm()}${KEYTEXT}${cardLines()}`;
   bindUnlock();
 }
+// Her own notes travel inside the locked card, so they only show once it's open.
+const notesHtml = () => card.sheet.map(x => `<h2 class="sect">${esc(x.h)}</h2><div class="card"><ul class="notes">${x.p.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`).join('');
+function notesPage() {
+  if (!card.sheet) return go('card');
+  view.innerHTML = `${back()}<div class="pagehead"><h1>Cheat Sheet</h1></div><p class="how">Your notes for the ${card.year} card, checked against its hands.</p>${notesHtml()}`;
+}
 // Pops up over a drill. With a rack in play it opens on the hands those tiles fit best.
-function openCard(mine) {
+function openCard(mine, notes) {
   const hand = $('#round')?.hand; mine &&= !!hand;
   let body = cardLines() + `<h2 class="sect">Reading the card</h2>${KEYTEXT}`;
   if (mine) { const c = counts(hand), top = rank(c, liveFrom(c), near(c, 4)); body = `<p class="how">The hands your tiles fit best, strongest first. Faded tiles are the ones you still need.</p>${headed(top, hand, 6)}`; }
-  sheet.innerHTML = `<div class="sh"><h2>${mine ? 'Your best hands' : card.year ? `My ${card.year} card` : 'The practice card'}</h2><button data-close>Close</button></div>${hand ? `<div class="tabs"><button data-m="1" aria-pressed="${mine}">Fits my rack</button><button data-m="" aria-pressed="${!mine}">Whole card</button></div>` : ''}<div class="sbody" tabindex="0">${body}</div>`;
+  if (notes) body = notesHtml();
+  sheet.innerHTML = `<div class="sh"><h2>${notes ? 'Cheat sheet' : mine ? 'Your best hands' : card.year ? `My ${card.year} card` : 'The practice card'}</h2><button data-close>Close</button></div>${hand || card.sheet ? `<div class="tabs">${hand ? `<button data-m="1" aria-pressed="${!!mine && !notes}">Fits my rack</button>` : ''}<button data-m="" aria-pressed="${!mine && !notes}">Whole card</button>${card.sheet ? `<button data-m="n" aria-pressed="${!!notes}">Cheat sheet</button>` : ''}</div>` : ''}<div class="sbody" tabindex="0">${body}</div>`;
   if (!sheet.open) sheet.showModal();
 }
 cardBtn.onclick = () => openCard(true);
-sheet.onclick = e => { if (e.target === sheet || e.target.closest('[data-close]')) return sheet.close(); const b = e.target.closest('[data-m]'); if (b) openCard(!!b.dataset.m); };
+sheet.onclick = e => { if (e.target === sheet || e.target.closest('[data-close]')) return sheet.close(); const b = e.target.closest('[data-m]'); if (b) openCard(b.dataset.m === '1', b.dataset.m === 'n'); };
 
 // ---------- first visit and options ----------
 const nameForm = (v, b) => `<form class="card" id="who"><div class="field"><label for="player">What should we call you?</label><input id="player" value="${esc(v)}" maxlength="24" autocomplete="off"></div><button class="btn wide">${b}</button></form>`;
@@ -174,7 +181,7 @@ function bindCard() {
 }
 
 // ---------- refresh ----------
-const BUILD = 'December 31, 2026, 6:30 PM'; // change this with every update: it's how anyone can tell which version a phone has
+const BUILD = 'January 2, 2027'; // change this with every update: it's how anyone can tell which version a phone has
 async function refresh(b) {
   b.disabled = true; b.textContent = 'Checking…';
   try {

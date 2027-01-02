@@ -159,7 +159,7 @@ export const CALLS = [
   ['Your hand has been called dead. Can you point out someone else\'s mistake?', ['Yes, it is only fair', 'No, you stay out of it'], 1, 'Once you are dead, you stay quiet and let the others play.'],
   ['Your hand is dead, and someone throws the tile that would have won it.', ['You can still call it', 'You cannot claim it'], 1, 'A dead hand cannot pick, call or win.'],
   ['One player is dead. What happens when her turn comes round?', ['She is skipped', 'She discards only', 'The game ends'], 0, 'The other three carry on without her.'],
-  ['You call someone\'s hand dead and turn out to be wrong. What usually follows?', ['Nothing', 'You pay her a small penalty', 'You are out of the game'], 1, 'A wrong challenge costs 50 cents, so check the card before you speak.'],
+  ['You call a hand dead. She disagrees, and it turns out she is right. What happens?', ['The game stops until it is settled', 'Play goes on, and you pay her 50 cents at the end', 'You are out of the game'], 1, 'Disputes about a dead hand are settled when the game is over. Whoever was wrong pays the other 50 cents.'],
   // ---- using your jokers and naturals
   ['You hold three natural 5 Dots and a joker, and need a kong. A 5 Dot is thrown. What do you expose?', ['Two naturals, the discard and the joker', 'All four naturals'], 1, 'Keep the joker on your rack. It can still be anything.'],
   ['What is the main risk in exposing a group with a joker in it?', ['The joker cannot be moved, but others can take it', 'Your hand becomes concealed', 'You lose a turn'], 0, 'Anyone holding the natural tile can swap for it on her turn.'],
